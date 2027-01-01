@@ -22,8 +22,8 @@ namespace WowPacketParser.Store.Objects.Data
         // health of creatures in heroic dungeons is multiplied with this value
         private const double HeroicHealthMultiplier = 1.35;
 
-        // the sniffed damage is lower than the formula below this level, the reason is not known
-        private const int MinDamageLevel = 14;
+        // melee and ranged damage is reduced by 5% for every level below this one
+        private const int FullDamageLevel = 14;
 
         private sealed class SqlFile
         {
@@ -351,6 +351,8 @@ namespace WowPacketParser.Store.Objects.Data
             // haste and slows change the attack time but not the damage
             double GetAttackTime(Row row) => Get(row, "ModHaste") > 0 ? Get(row, "MeleeAttackTime") / 1000 / Get(row, "ModHaste") : 0;
 
+            double GetLevelFactor(Row row) => Math.Min(1, 1 - 0.05 * (FullDamageLevel - Get(row, "Level")));
+
             DamageResult Calculate(Row row, int expansion)
             {
                 if (!baseStats.TryGetValue(GetKey(row), out var stats) || GetAttackTime(row) <= 0)
@@ -365,8 +367,8 @@ namespace WowPacketParser.Store.Objects.Data
 
                 power = (power + Get(row, "AttackPowerModPos") + Get(row, "AttackPowerModNeg")) * (1 + Get(row, "AttackPowerMultiplier"));
 
-                // damage = multiplier * time * (base * (1 -/+ variance / 2) + attack power / 14)
-                var time = GetAttackTime(row);
+                // damage = multiplier * level factor * time * (base * (1 -/+ variance / 2) + attack power / 14)
+                var time = GetAttackTime(row) * GetLevelFactor(row);
                 var multiplier = (Get(row, "MinDamage") + Get(row, "MaxDamage")) / 2 / time / (damage + power / 14);
                 var variance = (Get(row, "MaxDamage") - Get(row, "MinDamage")) / time / multiplier / damage;
 
@@ -390,8 +392,6 @@ namespace WowPacketParser.Store.Objects.Data
                 string problem = null;
                 if (source.Result == null)
                     problem = "attack time or base values are missing";
-                else if (Get(source.Row, "Level") < MinDamageLevel)
-                    problem = $"below level {MinDamageLevel}";
                 else if (valid.Count == 0)
                     problem = "does not fit the formula, aura?";
                 else if (expansion == null && valid.Select(p => p.Result.Expansion).Distinct().Count() < 2)
@@ -411,7 +411,7 @@ namespace WowPacketParser.Store.Objects.Data
                 file.Add(GetComment(creature.Key, $"{text} ({Path.GetFileName(source.Row.FileName)})"), values, creature.Key, problem);
             }
 
-            file.Write(fileName, "Creature damage from sniffs, Damage = DamageMultiplier * attack time in seconds * (BaseDamage * (1 -/+ DamageVariance / 2) + AttackPower / 14)");
+            file.Write(fileName, $"Creature damage from sniffs, Damage = DamageMultiplier * attack time in seconds * (BaseDamage * (1 -/+ DamageVariance / 2) + AttackPower / 14), 5% less per level below {FullDamageLevel}");
         }
     }
 }
