@@ -398,7 +398,7 @@ namespace WowPacketParser.Store.Objects.Data
                     problem = "expansion is unknown and changes the multiplier";
                 else if (multipliers[^1] - multipliers[0] > 0.011)
                     problem = string.Create(CultureInfo.InvariantCulture, $"several multipliers: {string.Join(" / ", multipliers)}");
-                else if (Math.Abs(source.Result.Multiplier - Math.Round(source.Result.Multiplier, 1)) > 0.002 * source.Result.Multiplier)
+                else if (Math.Abs(source.Result.Multiplier - Math.Round(source.Result.Multiplier, 1)) > 0.0005 * source.Result.Multiplier)
                     problem = "multiplier is not round";
 
                 var multiplier = source.Result == null ? 0 : Math.Round(source.Result.Multiplier, problem == null ? 1 : 3);
