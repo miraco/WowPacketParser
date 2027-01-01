@@ -614,6 +614,13 @@ mainMaxDmg = ((cCLS->BaseDamage * cinfo->DamageVariance * 1.5f) + (cCLS->BaseMel
         }
 
         [BuilderMethod]
+        public static string CreatureStatsDump()
+        {
+            Storage.CreatureStatsDump.Write(Environment.CurrentDirectory);
+            return string.Empty;
+        }
+
+        [BuilderMethod]
         public static string CreatureTemplateGossip()
         {
             if (Storage.CreatureTemplateGossips.IsEmpty())

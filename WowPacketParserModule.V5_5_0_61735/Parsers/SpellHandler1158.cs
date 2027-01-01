@@ -103,7 +103,7 @@ namespace WowPacketParserModule.V5_5_0_61735.Parsers
         public static void HandleAuraUpdate(Packet packet)
         {
             PacketAuraUpdate packetAuraUpdate = packet.Holder.AuraUpdate = new();
-            packet.ReadBit("UpdateAll");
+            var updateAll = packet.ReadBit("UpdateAll");
             var count = packet.ReadBits("AurasCount", 9);
 
             var auras = new List<Aura>();
@@ -180,6 +180,7 @@ namespace WowPacketParserModule.V5_5_0_61735.Parsers
 
             var guid = packet.ReadPackedGuid128("UnitGUID");
             packetAuraUpdate.Unit = guid;
+            Storage.CreatureStatsDump.AddAuras(guid, packetAuraUpdate, updateAll, packet.Time);
 
             if (Storage.Objects.ContainsKey(guid))
             {

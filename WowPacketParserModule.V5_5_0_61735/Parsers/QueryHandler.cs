@@ -231,6 +231,7 @@ namespace WowPacketParserModule.V5_5_0_61735.Parsers
                 response.QuestCurrencies.Add(questCurrency.CurrencyId ?? 0);
             }
 
+            Storage.CreatureStatsDump.AddTemplate(creature);
             packet.AddSniffData(StoreNameType.Unit, entry.Key, "QUERY_RESPONSE");
 
             if (ClientLocale.PacketLocale != LocaleConstant.enUS)

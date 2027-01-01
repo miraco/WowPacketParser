@@ -187,6 +187,8 @@ namespace WowPacketParserModule.V5_5_0_61735.Parsers
                             case ObjectType.Unit:
                             {
                                 var data = (obj as Unit).UnitData = handler.ReadCreateUnitData(fieldsData, flags, index);
+                                Storage.CreatureStatsDump.AddCreate(obj, data, fieldsData);
+
                                 CreatureStatsAndResists stats = null;
                                 if (Storage.CreatureStats.ContainsKey(obj.Guid.GetEntry() * 100 + (uint)data.Level.Value))
                                     stats = Storage.CreatureStats[obj.Guid.GetEntry() * 100 + (uint)data.Level.Value];
@@ -400,6 +402,8 @@ namespace WowPacketParserModule.V5_5_0_61735.Parsers
                         {
                             var unit = obj as Unit;
                             var data = handler.ReadUpdateUnitData(fieldsData, obj.Guid.GetEntry(), unit != null ? (uint)unit.UnitData.Level.Value : 0u, unit != null ? (uint)unit.UnitData.ClassId.Value : 0u, index);
+                            Storage.CreatureStatsDump.AddUpdate(obj.Guid, data, fieldsData);
+
                             if (unit is { UnitData: IMutableUnitData mut })
                                 mut.UpdateData(data);
                             else if (unit != null)

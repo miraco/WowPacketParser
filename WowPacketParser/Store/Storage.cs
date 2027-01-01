@@ -2632,6 +2632,7 @@ namespace WowPacketParser.Store
         public static readonly DataBag<UnitPowerBarLocaleHotfix340> UnitPowerBarHotfixesLocale340 = new DataBag<UnitPowerBarLocaleHotfix340>(new List<SQLOutput> { SQLOutput.hotfixes });
         public static readonly DataBag<WmoAreaTableLocaleHotfix340> WmoAreaTableHotfixesLocale340 = new DataBag<WmoAreaTableLocaleHotfix340>(new List<SQLOutput> { SQLOutput.hotfixes });
         public static readonly Dictionary<uint, CreatureStatsAndResists> CreatureStats = new Dictionary<uint, CreatureStatsAndResists>();
+        public static readonly CreatureStatsDump CreatureStatsDump = new();
 
         // Cataclysm Classic Hotfixes Locales
         public static readonly DataBag<AchievementLocaleHotfix440> AchievementHotfixesLocale440 = new DataBag<AchievementLocaleHotfix440>(new List<SQLOutput> { SQLOutput.hotfixes });
