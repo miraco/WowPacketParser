@@ -55,6 +55,9 @@ namespace WowPacketParser.Store.Objects.Data
 
         private void WriteSql(string directory)
         {
+            WriteAttackTimeSql(Path.Combine(directory, "creatureAttackTime.sql"));
+            WriteResistanceSql(Path.Combine(directory, "creatureResistance.sql"));
+
             var baseStats = LoadBaseStats();
             if (baseStats == null)
                 return;
@@ -71,14 +74,14 @@ namespace WowPacketParser.Store.Objects.Data
         {
             if (Settings.TargetedProject != TargetedProject.Cmangos || Settings.TargetedDatabase != TargetedDatabase.TheBurningCrusade)
             {
-                Trace.WriteLine("Creature SQL is only written with TargetedProject 1 (Cmangos) and TargetedDatabase 1 (The Burning Crusade).");
+                Trace.WriteLine("Creature SQL with multipliers is only written with TargetedProject 1 (Cmangos) and TargetedDatabase 1 (The Burning Crusade).");
                 return null;
             }
 
             var baseStats = SQLDatabase.Get<CreatureTemplateClassLevelStatsCmangosTbc>();
             if (baseStats == null || baseStats.Count == 0)
             {
-                Trace.WriteLine("creature_template_classlevelstats could not be loaded, no creature SQL is written. Is DBEnabled set?");
+                Trace.WriteLine("creature_template_classlevelstats could not be loaded, only the SQL for attack times and resistances is written. Is DBEnabled set?");
                 return null;
             }
 
@@ -128,7 +131,7 @@ namespace WowPacketParser.Store.Objects.Data
                 }
 
                 // several values for one level are caused by auras, use the one seen most
-                var levels = creature.GroupBy(p => p.Key.Level).Select(p => p.MaxBy(q => q.Value.Count).Key).ToList();
+                var levels = creature.GroupBy(p => p.Key.Level).Select(p => p.MaxBy(q => q.Value.Guids.Count).Key).ToList();
                 var multipliers = new[] { 0, 1 }.Select(expansion => GetMultiplier(levels.Select(p => ((double)p.MaxValue, GetBaseHealth(baseStats, p, expansion))).ToList())).ToList();
 
                 if (levels.All(p => GetBaseHealth(baseStats, p, 0) == GetBaseHealth(baseStats, p, 1)))
@@ -143,6 +146,11 @@ namespace WowPacketParser.Store.Objects.Data
         private string GetComment(uint entry, string text)
         {
             return string.Join(", ", new[] { entry.ToString(), _templates.GetValueOrDefault(entry)?.Name, text }.Where(p => !string.IsNullOrEmpty(p)));
+        }
+
+        private static string GetSniffs(params Sightings[] sightings)
+        {
+            return string.Join(", ", sightings.Select(p => Path.GetFileName(p.First.FileName)).Distinct());
         }
 
         private static string GetLevelProblem(CreatureInfo info)
@@ -166,10 +174,60 @@ namespace WowPacketParser.Store.Objects.Data
                     values += $", Expansion={expansion}";
 
                 var source = isSniffed ? "" : expansion != null ? ", Expansion calculated from health" : ", Expansion unknown";
-                file.Add(GetComment(entry, $"Levels (spawns): {string.Join(", ", info.Levels.Select(p => $"{p.Key} ({p.Value})"))}{source}"), values, entry, GetLevelProblem(info));
+                file.Add(GetComment(entry, $"Levels (spawns): {string.Join(", ", info.Levels.Select(p => $"{p.Key} ({p.Value.Guids.Count})"))}{source} ({GetSniffs(info.Levels.Values.First(), info.Levels.Values.Last())})"), values, entry, GetLevelProblem(info));
             }
 
             file.Write(fileName, "Creature level, class and expansion from sniffs, a level that was not seen can be missing");
+        }
+
+        private void WriteAttackTimeSql(string fileName)
+        {
+            var file = new SqlFile();
+            foreach (var (entry, info) in _creatures)
+            {
+                var values = new List<string>();
+                var texts = new List<string>();
+                string problem = null;
+
+                void Add(string name, SortedDictionary<uint, Sightings> attackTimes)
+                {
+                    if (attackTimes.Count == 0)
+                        return;
+
+                    values.Add($"{name}BaseAttackTime={GetMostSeen(attackTimes)}");
+                    texts.Add($"{name}: {string.Join(", ", attackTimes.Select(p => $"{p.Key} ({p.Value.Guids.Count})"))}");
+                    if (attackTimes.Count > 1)
+                        problem = "several attack times, aura?";
+                }
+
+                Add("Melee", info.MeleeAttackTimes);
+                Add("Ranged", info.RangedAttackTimes);
+
+                if (values.Count == 0)
+                    file.Add(GetComment(entry, null), null, entry, "only seen with haste or slow");
+                else
+                    file.Add(GetComment(entry, $"{string.Join(", ", texts)} ({GetSniffs(info.MeleeAttackTimes.Concat(info.RangedAttackTimes).Select(p => p.Value).ToArray())})"),
+                        string.Join(", ", values), entry, problem);
+            }
+
+            file.Write(fileName, "Creature attack times (spawns) from sniffs, only sightings without haste or slow (ModHaste 1)");
+        }
+
+        private void WriteResistanceSql(string fileName)
+        {
+            string GetResistances(Row row) => string.Join(", ", ResistanceNames.Skip(1)
+                .Select(p => $"Resistance{p}={GetNumber(_armor, row, p) - GetNumber(_armor, row, p + "Pos") - GetNumber(_armor, row, p + "Neg")}"));
+
+            var file = new SqlFile();
+            foreach (var creature in _armor.Rows.GroupBy(p => p.Guid.GetEntry()).OrderBy(p => p.Key))
+            {
+                var resistances = creature.GroupBy(p => GetResistances(p)).OrderByDescending(p => p.Count()).ToList();
+                var row = resistances[0].First();
+                file.Add(GetComment(creature.Key, $"Level {GetNumber(_armor, row, "Level")} ({Path.GetFileName(row.FileName)})"), resistances[0].Key, creature.Key,
+                    resistances.Count > 1 ? "several resistances, aura?" : null);
+            }
+
+            file.Write(fileName, "Creature resistances from sniffs without the part of auras");
         }
 
         private void WriteHealthSql(string fileName, Dictionary<(int UnitClass, int Level), CreatureTemplateClassLevelStatsCmangosTbc> baseStats)
@@ -188,12 +246,12 @@ namespace WowPacketParser.Store.Objects.Data
                 if (_templates.GetValueOrDefault(creature.Key)?.ManaModifier is { } value)
                     return Math.Round(value, 4);
 
-                return GetMultiplier(creature.GroupBy(p => p.Key.Level).Select(p => p.MaxBy(q => q.Value.Count).Key).Select(p => ((double)p.MaxValue, GetBaseMana(p))).ToList());
+                return GetMultiplier(creature.GroupBy(p => p.Key.Level).Select(p => p.MaxBy(q => q.Value.Guids.Count).Key).Select(p => ((double)p.MaxValue, GetBaseMana(p))).ToList());
             }, GetBaseMana);
         }
 
-        private void WritePowerSql(string fileName, string name, string multiplierName, Dictionary<PowerKey, HashSet<WowGuid>> powers,
-            Func<IGrouping<uint, KeyValuePair<PowerKey, HashSet<WowGuid>>>, double?> getMultiplier, Func<PowerKey, double> getBase)
+        private void WritePowerSql(string fileName, string name, string multiplierName, Dictionary<PowerKey, Sightings> powers,
+            Func<IGrouping<uint, KeyValuePair<PowerKey, Sightings>>, double?> getMultiplier, Func<PowerKey, double> getBase)
         {
             var file = new SqlFile();
             foreach (var creature in powers.GroupBy(p => p.Key.Entry).OrderBy(p => p.Key))
@@ -210,7 +268,7 @@ namespace WowPacketParser.Store.Objects.Data
 
                 // several values for one level are caused by auras, use the one that fits or the one seen most
                 var levels = creature.GroupBy(p => p.Key.Level).OrderBy(p => p.Key)
-                    .Select(p => p.OrderByDescending(q => multiplier != null && IsExpected(q.Key)).ThenByDescending(q => q.Value.Count).First().Key).ToList();
+                    .Select(p => p.OrderByDescending(q => multiplier != null && IsExpected(q.Key)).ThenByDescending(q => q.Value.Guids.Count).First().Key).ToList();
 
                 if (multiplier == null)
                     problem ??= "multiplier is not sniffed and can not be calculated";
@@ -234,7 +292,7 @@ namespace WowPacketParser.Store.Objects.Data
                 if (multiplier != null)
                     values = string.Create(CultureInfo.InvariantCulture, $"{multiplierName}={multiplier}, {values}");
 
-                file.Add(GetComment(creature.Key, $"{name}: {string.Join(", ", levels.Select(p => $"{p.MaxValue} (level {p.Level})"))}{(isSniffed ? "" : $", {multiplierName} calculated")}"), values, creature.Key, problem);
+                file.Add(GetComment(creature.Key, $"{name}: {string.Join(", ", levels.Select(p => $"{p.MaxValue} (level {p.Level})"))}{(isSniffed ? "" : $", {multiplierName} calculated")} ({GetSniffs(powers[levels[0]], powers[levels[^1]])})"), values, creature.Key, problem);
             }
 
             file.Write(fileName, $"Creature {name.ToLowerInvariant()} from sniffs, {multiplierName} is from SMSG_QUERY_CREATURE_RESPONSE if it is not marked as calculated");

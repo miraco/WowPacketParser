@@ -21,9 +21,25 @@ namespace WowPacketParser.Store.Objects.Data
             public HashSet<WowGuid> Guids { get; } = new();
             public SortedSet<uint> Maps { get; } = new();
             public SortedSet<byte> UnitClasses { get; } = new();
-            public SortedDictionary<int, int> Levels { get; } = new();
-            public SortedDictionary<uint, int> MeleeAttackTimes { get; } = new();
-            public SortedDictionary<uint, int> RangedAttackTimes { get; } = new();
+            public SortedDictionary<int, Sightings> Levels { get; } = new();
+            public SortedDictionary<uint, Sightings> MeleeAttackTimes { get; } = new();
+            public SortedDictionary<uint, Sightings> RangedAttackTimes { get; } = new();
+        }
+
+        private sealed record Sighting(WowGuid Guid, DateTime Time, string FileName, int PacketNumber);
+
+        /// <summary>
+        /// All spawns with the same value and the first sighting as source
+        /// </summary>
+        private sealed class Sightings
+        {
+            public Sighting First { get; }
+            public HashSet<WowGuid> Guids { get; } = new();
+
+            public Sightings(Sighting first)
+            {
+                First = first;
+            }
         }
 
         private sealed record PowerKey(uint Entry, int Level, byte UnitClass, long MaxValue, int BaseValue);
@@ -87,8 +103,8 @@ namespace WowPacketParser.Store.Objects.Data
         private readonly ValueFile _damage = new(DamageColumns, AttackTimeColumns.Concat(StatColumns).ToList());
 
         private readonly SortedDictionary<uint, CreatureInfo> _creatures = new();
-        private readonly Dictionary<PowerKey, HashSet<WowGuid>> _health = new();
-        private readonly Dictionary<PowerKey, HashSet<WowGuid>> _mana = new();
+        private readonly Dictionary<PowerKey, Sightings> _health = new();
+        private readonly Dictionary<PowerKey, Sightings> _mana = new();
         private readonly Dictionary<WowGuid, List<AuraChange>> _auras = new();
         private readonly Dictionary<uint, CreatureTemplate> _templates = new();
 
@@ -149,9 +165,9 @@ namespace WowPacketParser.Store.Objects.Data
             if (data.Level == null || data.ClassId == null)
                 return;
 
-            AddInfo(obj, data);
-            AddPower(_health, obj.Guid, data, data.MaxHealth, data.BaseHealth);
-            AddPower(_mana, obj.Guid, data, data.MaxPower[0], data.BaseMana);
+            AddInfo(obj, data, packet);
+            AddPower(_health, obj.Guid, data, packet, data.MaxHealth, data.BaseHealth);
+            AddPower(_mana, obj.Guid, data, packet, data.MaxPower[0], data.BaseMana);
 
             _armor.Reset(obj.Guid);
             _damage.Reset(obj.Guid);
@@ -193,7 +209,7 @@ namespace WowPacketParser.Store.Objects.Data
             WriteSql(directory);
         }
 
-        private void AddInfo(WoWObject obj, IUnitData data)
+        private void AddInfo(WoWObject obj, IUnitData data, Packet packet)
         {
             var entry = obj.Guid.GetEntry();
             if (!_creatures.TryGetValue(entry, out var info))
@@ -202,41 +218,42 @@ namespace WowPacketParser.Store.Objects.Data
             info.Maps.Add(obj.Map);
             info.UnitClasses.Add(data.ClassId.Value);
 
-            // every spawn counts once
-            if (info.Guids.Add(obj.Guid))
-                info.Levels[data.Level.Value] = info.Levels.GetValueOrDefault(data.Level.Value) + 1;
+            info.Guids.Add(obj.Guid);
+            AddSighting(info.Levels, data.Level.Value, obj.Guid, packet);
 
             // attack times contain haste and slows, only use them without any
             if (data.ModHaste == 1.0f)
             {
-                AddAttackTime(info.MeleeAttackTimes, data.AttackRoundBaseTime[0]);
-                AddAttackTime(info.RangedAttackTimes, data.AttackRoundBaseTime[2]);
+                AddAttackTime(info.MeleeAttackTimes, data.AttackRoundBaseTime[0], obj.Guid, packet);
+                AddAttackTime(info.RangedAttackTimes, data.AttackRoundBaseTime[2], obj.Guid, packet);
             }
         }
 
-        private static void AddAttackTime(SortedDictionary<uint, int> attackTimes, uint? attackTime)
+        private static void AddSighting<T>(IDictionary<T, Sightings> values, T value, WowGuid guid, Packet packet)
         {
-            if (attackTime is > 0)
-                attackTimes[attackTime.Value] = attackTimes.GetValueOrDefault(attackTime.Value) + 1;
+            if (!values.TryGetValue(value, out var sightings))
+                values.Add(value, sightings = new Sightings(new Sighting(guid, packet.Time, packet.FileName, packet.Number)));
+
+            sightings.Guids.Add(guid);
         }
 
-        private static void AddPower(Dictionary<PowerKey, HashSet<WowGuid>> powers, WowGuid guid, IUnitData data, long? maxValue, int? baseValue)
+        private static void AddAttackTime(SortedDictionary<uint, Sightings> attackTimes, uint? attackTime, WowGuid guid, Packet packet)
         {
-            if (maxValue is not > 0)
-                return;
+            if (attackTime is > 0)
+                AddSighting(attackTimes, attackTime.Value, guid, packet);
+        }
 
-            var key = new PowerKey(guid.GetEntry(), data.Level.Value, data.ClassId.Value, maxValue.Value, baseValue ?? 0);
-            if (!powers.TryGetValue(key, out var guids))
-                powers.Add(key, guids = new HashSet<WowGuid>());
-
-            guids.Add(guid);
+        private static void AddPower(Dictionary<PowerKey, Sightings> powers, WowGuid guid, IUnitData data, Packet packet, long? maxValue, int? baseValue)
+        {
+            if (maxValue is > 0)
+                AddSighting(powers, new PowerKey(guid.GetEntry(), data.Level.Value, data.ClassId.Value, maxValue.Value, baseValue ?? 0), guid, packet);
         }
 
         private void WriteLevels(string fileName)
         {
             using var file = new StreamWriter(fileName);
             WriteLine(file, "Entry", "MinLevel", "MaxLevel", "UnitClass", "HealthScalingExpansion", "Classification", "HpMulti", "EnergyMulti",
-                "MeleeAttackTime", "RangedAttackTime", "Maps", "Spawns", "Levels", "MeleeAttackTimes", "RangedAttackTimes");
+                "MeleeAttackTime", "RangedAttackTime", "Maps", "Spawns", "Levels", "MeleeAttackTimes", "RangedAttackTimes", "LevelSources", "AttackTimeSources");
 
             foreach (var (entry, info) in _creatures)
             {
@@ -244,17 +261,18 @@ namespace WowPacketParser.Store.Objects.Data
                 WriteLine(file, entry, info.Levels.Keys.First(), info.Levels.Keys.Last(), string.Join(",", info.UnitClasses),
                     (int?)template?.HealthScalingExpansion, (int?)template?.Rank, template?.HealthModifier, template?.ManaModifier,
                     GetMostSeen(info.MeleeAttackTimes), GetMostSeen(info.RangedAttackTimes), string.Join(",", info.Maps), info.Guids.Count,
-                    GetCounts(info.Levels), GetCounts(info.MeleeAttackTimes), GetCounts(info.RangedAttackTimes));
+                    GetCounts(info.Levels), GetCounts(info.MeleeAttackTimes), GetCounts(info.RangedAttackTimes),
+                    GetSources(info.Levels), GetSources(info.MeleeAttackTimes));
             }
         }
 
-        private void WritePower(string fileName, string name, Dictionary<PowerKey, HashSet<WowGuid>> powers)
+        private void WritePower(string fileName, string name, Dictionary<PowerKey, Sightings> powers)
         {
             using var file = new StreamWriter(fileName);
-            WriteLine(file, "Entry", "Level", "UnitClass", "Max" + name, "Base" + name, "Spawns");
+            WriteLine(file, "Entry", "Level", "UnitClass", "Max" + name, "Base" + name, "Spawns", "Guid", "Time", "PacketNumber", "Sniff");
 
-            foreach (var (key, guids) in powers.OrderBy(p => p.Key.Entry).ThenBy(p => p.Key.Level).ThenByDescending(p => p.Value.Count))
-                WriteLine(file, key.Entry, key.Level, key.UnitClass, key.MaxValue, key.BaseValue, guids.Count);
+            foreach (var (key, sightings) in powers.OrderBy(p => p.Key.Entry).ThenBy(p => p.Key.Level).ThenByDescending(p => p.Value.Guids.Count))
+                WriteLine(file, key.Entry, key.Level, key.UnitClass, key.MaxValue, key.BaseValue, sightings.Guids.Count, GetSource(sightings.First));
         }
 
         private void WriteValues(string fileName, ValueFile values)
@@ -267,8 +285,7 @@ namespace WowPacketParser.Store.Objects.Data
             foreach (var group in values.Rows.GroupBy(GetRowText).OrderBy(p => p.First().Guid.GetEntry()))
             {
                 var row = group.First();
-                WriteLine(file, group.Key, group.Count(), $"0x{row.Guid.High:X16}{row.Guid.Low:X16}",
-                    row.Time.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), row.PacketNumber, Path.GetFileName(row.FileName));
+                WriteLine(file, group.Key, group.Count(), GetSource(new Sighting(row.Guid, row.Time, row.FileName, row.PacketNumber)));
             }
         }
 
@@ -298,14 +315,25 @@ namespace WowPacketParser.Store.Objects.Data
             return auras.Values.OrderBy(p => p);
         }
 
-        private static uint GetMostSeen(SortedDictionary<uint, int> values)
+        private static uint GetMostSeen(SortedDictionary<uint, Sightings> values)
         {
-            return values.Count == 0 ? 0 : values.MaxBy(p => p.Value).Key;
+            return values.Count == 0 ? 0 : values.MaxBy(p => p.Value.Guids.Count).Key;
         }
 
-        private static string GetCounts<T>(SortedDictionary<T, int> values)
+        private static string GetCounts<T>(SortedDictionary<T, Sightings> values)
         {
-            return string.Join(", ", values.Select(p => $"{p.Key}x{p.Value}"));
+            return string.Join(", ", values.Select(p => $"{p.Key}x{p.Value.Guids.Count}"));
+        }
+
+        private static string GetSources<T>(SortedDictionary<T, Sightings> values)
+        {
+            return string.Join(", ", values.Select(p => $"{p.Key}: {GetSource(p.Value.First).Replace('\t', ' ')}"));
+        }
+
+        private static string GetSource(Sighting sighting)
+        {
+            return GetLine(new object[] { $"0x{sighting.Guid.High:X16}{sighting.Guid.Low:X16}", sighting.Time.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
+                sighting.PacketNumber, Path.GetFileName(sighting.FileName) });
         }
 
         private static string GetLine(IEnumerable<object> values)
