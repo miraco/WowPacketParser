@@ -305,5 +305,15 @@ namespace WowPacketParser.Store.Objects
         public float BaseDamageExp1OLD;
         [DBFieldName("BaseMeleeAttackPower")]
         public float BaseMeleeAttackPower;
+        [DBFieldName("BaseHealthExp0")]
+        public uint BaseHealthExp0;
+        [DBFieldName("BaseHealthExp1")]
+        public uint BaseHealthExp1;
+        [DBFieldName("BaseMana")]
+        public uint BaseMana;
+        [DBFieldName("BaseArmor")]
+        public uint BaseArmor;
+        [DBFieldName("Agility")]
+        public int Agility;
     }
 }

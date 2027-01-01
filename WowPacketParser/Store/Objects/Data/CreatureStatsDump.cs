@@ -11,10 +11,10 @@ using WowPacketParser.Store.Objects.UpdateFields;
 namespace WowPacketParser.Store.Objects.Data
 {
     /// <summary>
-    /// Collects raw creature values to calculate creature_template multipliers later on, nothing is calculated here.
+    /// Collects raw creature values to calculate creature_template multipliers.
     /// Not cleared between sniffs, so the files always contain all sniffs of one run.
     /// </summary>
-    public class CreatureStatsDump
+    public partial class CreatureStatsDump
     {
         private sealed class CreatureInfo
         {
@@ -190,6 +190,7 @@ namespace WowPacketParser.Store.Objects.Data
             WritePower(Path.Combine(directory, "creatureMana.txt"), "Mana", _mana);
             WriteValues(Path.Combine(directory, "creatureArmor.txt"), _armor);
             WriteValues(Path.Combine(directory, "creatureDamage.txt"), _damage);
+            WriteSql(directory);
         }
 
         private void AddInfo(WoWObject obj, IUnitData data)
