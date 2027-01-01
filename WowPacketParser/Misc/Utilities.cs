@@ -13,6 +13,11 @@ namespace WowPacketParser.Misc
 {
     public static class Utilities
     {
+        /// <summary>
+        /// Folder for the files that do not belong next to the sniff, it is created if it does not exist
+        /// </summary>
+        public static string OutputDirectory => Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory, "output")).FullName;
+
         private static ConcurrentDictionary<Type, Dictionary<FieldInfo, List<IAttribute>>> _typeCache = new();
 
         public static DateTime GetDateTimeFromUnixTime(long unixTime)

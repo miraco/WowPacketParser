@@ -492,7 +492,7 @@ namespace WowPacketParser.SQL.Builders
 
             // LOAD CLS FROM DB FOR MELEE
 
-            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "Stats.txt")))
+            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Utilities.OutputDirectory, "Stats.txt")))
             {
                 foreach (var data in Storage.CreatureStats)
                 {
@@ -529,15 +529,15 @@ namespace WowPacketParser.SQL.Builders
                 }
             }
 
-            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "cls.txt")))
+            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Utilities.OutputDirectory, "cls.txt")))
                 foreach (var data in cls)
                     outputFile.WriteLine("UPDATE creature_template_classlevelstats SET Strength=" + data.Value.Stats[0] + ", Agility=" + data.Value.Stats[1] + ", Stamina=" + data.Value.Stats[2] + ", Intellect=" + data.Value.Stats[3] + ", Spirit=" + data.Value.Stats[4] + " WHERE Level=" + data.Value.Level + " AND Class=" + data.Value.UnitClass + ";");
 
-            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "resists.txt")))
+            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Utilities.OutputDirectory, "resists.txt")))
                 foreach (var data in resists)
                     outputFile.WriteLine("UPDATE creature_template SET ResistanceHoly=" + data.Value.Resistances[1] + ", ResistanceFire=" + data.Value.Resistances[2] + ", ResistanceNature=" + data.Value.Resistances[3] + ", ResistanceFrost=" + data.Value.Resistances[4] + ", ResistanceShadow=" + data.Value.Resistances[5] + ", ResistanceArcane=" + data.Value.Resistances[6] + " WHERE Entry=" + data.Value.Entry + ";");
 
-            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "armors.txt")))
+            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Utilities.OutputDirectory, "armors.txt")))
                 foreach (var data in armors)
                     outputFile.WriteLine($"Entry: {data.Value.Entry} Armor: {data.Value.Armor}");
 
@@ -606,7 +606,7 @@ mainMaxDmg = ((cCLS->BaseDamage * cinfo->DamageVariance * 1.5f) + (cCLS->BaseMel
                 }
             }
 
-            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "meleeDamage.txt")))
+            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Utilities.OutputDirectory, "meleeDamage.txt")))
                 foreach (var data in meleeDamage)
                     outputFile.WriteLine("UPDATE creature_template SET DamageMultiplier=" + data.Value.Multiplier + ", DamageVariance=" + data.Value.Variance + ", MinMeleeDmg=" + data.Value.MinDamage + ", MaxMeleeDmg=" + data.Value.MaxDamage + " WHERE Entry=" + data.Value.Entry + "; -- Speed: " + data.Value.speed + " CalcMin: " + data.Value.calcMin + " CalcMax: " + data.Value.calcMax + " SniffedAP: " + data.Value.attackPower + " DBAP: " + data.Value.sniffedAttackPower + " Level: " + data.Value.level + " Class: " + data.Value.unitClass + " Name: " + data.Value.name);
 
@@ -616,7 +616,7 @@ mainMaxDmg = ((cCLS->BaseDamage * cinfo->DamageVariance * 1.5f) + (cCLS->BaseMel
         [BuilderMethod]
         public static string CreatureStatsDump()
         {
-            Storage.CreatureStatsDump.Write(Environment.CurrentDirectory);
+            Storage.CreatureStatsDump.Write(Utilities.OutputDirectory);
             return string.Empty;
         }
 

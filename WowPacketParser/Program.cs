@@ -160,7 +160,7 @@ namespace WowPacketParser
 
             if (Settings.ParsingLog)
             {
-                using (TextWriterTraceListener fileListener = new TextWriterTraceListener($"{Utilities.FormattedDateTimeForFiles()}_log.txt"))
+                using (TextWriterTraceListener fileListener = new TextWriterTraceListener(Path.Combine(Utilities.OutputDirectory, $"{Utilities.FormattedDateTimeForFiles()}_log.txt")))
                 {
                     fileListener.Name = "ConsoleMirror";
                     Trace.Listeners.Add(fileListener);

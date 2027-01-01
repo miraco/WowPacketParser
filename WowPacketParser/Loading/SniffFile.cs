@@ -570,7 +570,7 @@ namespace WowPacketParser.Loading
 
         private void WriteSQLs(Packets packets)
         {
-            var sqlFileName = string.IsNullOrWhiteSpace(Settings.SQLFileName) ? $"{Utilities.FormattedDateTimeForFiles()}_{Path.GetFileName(FileName)}.sql" : Settings.SQLFileName;
+            var sqlFileName = string.IsNullOrWhiteSpace(Settings.SQLFileName) ? Path.Combine(Utilities.OutputDirectory, $"{Utilities.FormattedDateTimeForFiles()}_{Path.GetFileName(FileName)}.sql") : Settings.SQLFileName;
 
             if (!string.IsNullOrWhiteSpace(Settings.SQLFileName))
                 return;
@@ -584,7 +584,7 @@ namespace WowPacketParser.Loading
             if (_withErrorHeaders.Count == 0 && _skippedHeaders.Count == 0 && _noStructureHeaders.Count == 0)
                 return;
 
-            var fileName = Path.GetFileNameWithoutExtension(FileName) + "_errors.txt";
+            var fileName = Path.Combine(Utilities.OutputDirectory, Path.GetFileNameWithoutExtension(FileName) + "_errors.txt");
 
             using (var file = new StreamWriter(fileName))
             {
